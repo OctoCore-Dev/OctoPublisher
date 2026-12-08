@@ -491,4 +491,38 @@ public sealed class MStoreClientTests
             }
         }
     }
+
+    [Fact]
+    public async Task UpdateSubmissionAsyncOmitsNullPackageFieldsAsync()
+    {
+        string? capturedBody = null;
+        var handler = new MockHttpMessageHandler(req =>
+        {
+            capturedBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"sub-1","status":"PendingCommit"}""", Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var http = new HttpClient(handler);
+        var client = new MStoreClient(http);
+        var submission = new DevCenterSubmission
+        {
+            Id = "sub-1",
+            ApplicationPackages =
+            [
+                new ApplicationPackage { Id = "2000000000101618473", FileName = "App_1.0.msixbundle", FileStatus = "PendingDelete" },
+                new ApplicationPackage { FileName = "App_1.0.msixbundle", FileStatus = "PendingUpload" }
+            ],
+            Packages = null
+        };
+
+        _ = await client.UpdateSubmissionAsync("app-test-id", "sub-1", submission, "test-token", CancellationToken.None);
+
+        Assert.NotNull(capturedBody);
+        Assert.Contains("\"applicationPackages\"", capturedBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"packages\"", capturedBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"id\":null", capturedBody, StringComparison.Ordinal);
+    }
 }

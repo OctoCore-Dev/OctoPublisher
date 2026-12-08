@@ -26,14 +26,55 @@ public static class MStoreListingManager
 {
     public static void ApplyPackageUpdate(DevCenterSubmission submission, string packageFileName)
     {
-        var updated = new List<ApplicationPackage>();
-        var matched = false;
+        var hasAppPackages = submission.ApplicationPackages is { Count: > 0 };
+        var hasLegacyPackages = submission.Packages is { Count: > 0 };
 
-        var existing = submission.ApplicationPackages ?? submission.Packages ?? [];
+        if (hasAppPackages && hasLegacyPackages)
+        {
+            submission.ApplicationPackages = BuildUpdatedPackageList(submission.ApplicationPackages!, packageFileName);
+            submission.Packages = BuildUpdatedPackageList(submission.Packages!, packageFileName);
+            return;
+        }
+
+        if (hasLegacyPackages)
+        {
+            submission.Packages = BuildUpdatedPackageList(submission.Packages!, packageFileName);
+            submission.ApplicationPackages = null;
+            return;
+        }
+
+        if (hasAppPackages || submission.ApplicationPackages != null)
+        {
+            submission.ApplicationPackages = BuildUpdatedPackageList(submission.ApplicationPackages ?? [], packageFileName);
+            submission.Packages = null;
+            return;
+        }
+
+        if (submission.Packages != null)
+        {
+            submission.Packages = BuildUpdatedPackageList(submission.Packages, packageFileName);
+            submission.ApplicationPackages = null;
+            return;
+        }
+
+        submission.ApplicationPackages = BuildUpdatedPackageList([], packageFileName);
+        submission.Packages = null;
+    }
+
+    //сохраняет все существующие пакеты сервера с пометкой PendingDelete и добавляет новую запись PendingUpload
+    private static List<ApplicationPackage> BuildUpdatedPackageList(List<ApplicationPackage> existing, string packageFileName)
+    {
+        var updated = new List<ApplicationPackage>(existing.Count + 1);
+        var matched = false;
 
         foreach (var pkg in existing)
         {
-            if (string.Equals(pkg.FileName, packageFileName, StringComparison.OrdinalIgnoreCase))
+            var isServerTracked = !string.IsNullOrWhiteSpace(pkg.Id) ||
+                                  string.Equals(pkg.FileStatus, "Uploaded", StringComparison.OrdinalIgnoreCase);
+
+            if (!isServerTracked &&
+                !matched &&
+                string.Equals(pkg.FileName, packageFileName, StringComparison.OrdinalIgnoreCase))
             {
                 pkg.FileStatus = "PendingUpload";
                 updated.Add(pkg);
@@ -55,14 +96,7 @@ public static class MStoreListingManager
             });
         }
 
-        if (submission.ApplicationPackages != null)
-        {
-            submission.ApplicationPackages = updated;
-        }
-        else
-        {
-            submission.Packages = updated;
-        }
+        return updated;
     }
 
     public static List<KeyValuePair<string, string>> ApplyLocalizedMetadata(

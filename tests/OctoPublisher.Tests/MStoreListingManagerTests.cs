@@ -52,6 +52,63 @@ public class MStoreListingManagerTests
     }
 
     [Fact]
+    public void ApplyPackageUpdateMarksServerTrackedSameFileNameAsPendingDeleteAndAddsNewUpload()
+    {
+        var submission = new DevCenterSubmission
+        {
+            ApplicationPackages =
+            [
+                new ApplicationPackage
+                {
+                    Id = "2000000000101618473",
+                    FileName = "obxodka.Maui_6.4.2.0_x64.msixbundle",
+                    FileStatus = "Uploaded"
+                }
+            ],
+            Packages = null
+        };
+
+        MStoreListingManager.ApplyPackageUpdate(submission, "obxodka.Maui_6.4.2.0_x64.msixbundle");
+
+        Assert.NotNull(submission.ApplicationPackages);
+        Assert.Null(submission.Packages);
+        Assert.Equal(2, submission.ApplicationPackages.Count);
+
+        var existingPkg = submission.ApplicationPackages.Single(p => p.Id == "2000000000101618473");
+        var newPkg = submission.ApplicationPackages.Single(p => p.Id == null);
+
+        Assert.Equal("PendingDelete", existingPkg.FileStatus);
+        Assert.Equal("PendingUpload", newPkg.FileStatus);
+        Assert.Equal("obxodka.Maui_6.4.2.0_x64.msixbundle", newPkg.FileName);
+    }
+
+    [Fact]
+    public void ApplyPackageUpdateUsesPackagesWhenApplicationPackagesIsEmpty()
+    {
+        var submission = new DevCenterSubmission
+        {
+            ApplicationPackages = [],
+            Packages =
+            [
+                new ApplicationPackage
+                {
+                    Id = "2000000000101618473",
+                    FileName = "obxodka.Maui_6.4.1.0_x64.msixbundle",
+                    FileStatus = "Uploaded"
+                }
+            ]
+        };
+
+        MStoreListingManager.ApplyPackageUpdate(submission, "obxodka.Maui_6.4.2.0_x64.msixbundle");
+
+        Assert.Null(submission.ApplicationPackages);
+        Assert.NotNull(submission.Packages);
+        Assert.Equal(2, submission.Packages.Count);
+        Assert.Equal("PendingDelete", submission.Packages.Single(p => p.Id == "2000000000101618473").FileStatus);
+        Assert.Equal("PendingUpload", submission.Packages.Single(p => p.Id == null).FileStatus);
+    }
+
+    [Fact]
     public void ApplyLocalizedMetadataInjectsCorrectLanguageNotes()
     {
         var submission = new DevCenterSubmission

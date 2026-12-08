@@ -6,6 +6,11 @@ public sealed class MStoreClient
     private readonly MStoreTokenService _tokenService;
     private readonly AzureBlobUploader _blobUploader;
     private const string BaseUrl = "https://manage.devcenter.microsoft.com";
+    //не отправляем null-поля (например, пустой packages: null рядом с applicationPackages) в Dev Center PUT
+    private static readonly JsonSerializerOptions s_submissionJsonOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
 
     public MStoreClient(
         HttpClient? httpClient = null,
@@ -299,7 +304,7 @@ public sealed class MStoreClient
     {
         var url = $"{BaseUrl}/v1.0/my/applications/{appId}/submissions/{submissionId}";
         using var req = CreateRequest(HttpMethod.Put, url, token);
-        var json = JsonSerializer.Serialize(submission);
+        var json = JsonSerializer.Serialize(submission, s_submissionJsonOptions);
         req.Content = new StringContent(json, Encoding.UTF8, "application/json");
         using var resp = await _httpClient.SendAsync(req, ct).ConfigureAwait(false);
         await EnsureSuccessAsync(resp, ct).ConfigureAwait(false);
